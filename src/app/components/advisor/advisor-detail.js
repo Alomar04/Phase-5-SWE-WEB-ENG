@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { mockApplications } from "../../lib/mock-data";
+import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -40,10 +40,28 @@ export function AdvisorApplicationDetail() {
   const { userId, appId } = useParams();
   const navigate = useNavigate();
   const { currentUser } = useAuth();
-  const app = mockApplications.find((a) => a.id === appId);
+  const [app, setApp] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [recommendation, setRecommendation] = useState("");
   const [flagType, setFlagType] = useState("review");
   const [flagNote, setFlagNote] = useState("");
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api.applications.get(appId).then((application) => {
+      if (active) setApp(application);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load application.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [appId]);
+  if (loading) {
+    return <div className="text-center py-16 text-sm text-muted-foreground">Loading application...</div>;
+  }
   if (!app) {
     return <div className="text-center py-16">
         <AlertCircle className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
@@ -53,14 +71,26 @@ export function AdvisorApplicationDetail() {
         </Button>
       </div>;
   }
-  const handleSubmitRecommendation = () => {
+  const handleSubmitRecommendation = async () => {
     if (!recommendation.trim()) return;
-    toast.success("Recommendation sent! The applicant will be notified.");
-    setRecommendation("");
+    try {
+      const item = await api.applications.addRecommendation(app.id, { text: recommendation });
+      setApp({ ...app, recommendations: [...app.recommendations, item] });
+      toast.success("Recommendation sent! The applicant will be notified.");
+      setRecommendation("");
+    } catch (error) {
+      toast.error(error.message || "Could not submit recommendation.");
+    }
   };
-  const handleAddFlag = () => {
-    toast.success(`Flag added: ${flagType}`);
-    setFlagNote("");
+  const handleAddFlag = async () => {
+    try {
+      const item = await api.applications.addFlag(app.id, { type: flagType, note: flagNote });
+      setApp({ ...app, flags: [...app.flags, item] });
+      toast.success(`Flag added: ${flagType}`);
+      setFlagNote("");
+    } catch (error) {
+      toast.error(error.message || "Could not add flag.");
+    }
   };
   return <div className="space-y-6">
       <Button variant="ghost" onClick={() => navigate(`/advisor/applicant/${userId}`)} className="gap-2 -ml-2">

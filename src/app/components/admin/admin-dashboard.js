@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { mockUsers, mockApplications, mockTickets } from "../../lib/mock-data";
+import { api } from "../../lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Skeleton } from "../ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
@@ -17,29 +17,42 @@ import {
   Cell,
   Legend
 } from "recharts";
+import { toast } from "sonner";
 const COLORS = ["#3b82f6", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6"];
 export function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [dateRange, setDateRange] = useState("all");
+  const [dashboard, setDashboard] = useState(null);
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(t);
+    let active = true;
+    setLoading(true);
+    api.dashboard.admin().then((data) => {
+      if (active) setDashboard(data);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load dashboard.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
-  const totalUsers = mockUsers.length;
-  const totalApps = mockApplications.length;
-  const openTickets = mockTickets.filter((t) => t.status !== "Closed").length;
+  const totalUsers = dashboard?.summary.totalUsers || 0;
+  const totalApps = dashboard?.summary.totalApplications || 0;
+  const openTickets = dashboard?.summary.openTickets || 0;
+  const applicantCount = dashboard?.usersByRole?.applicant || 0;
   const statusData = ["Draft", "Applied", "Interview", "Accepted", "Rejected"].map((s) => ({
     name: s,
-    count: mockApplications.filter((a) => a.status === s).length
+    count: dashboard?.applicationsByStatus?.[s] || 0
   }));
   const typeData = ["Job", "Internship", "Organization", "Program"].map((t) => ({
     name: t,
-    count: mockApplications.filter((a) => a.type === t).length
+    count: dashboard?.applicationsByType?.[t] || 0
   }));
   const roleData = [
-    { name: "Applicants", value: mockUsers.filter((u) => u.role === "applicant").length },
-    { name: "Advisors", value: mockUsers.filter((u) => u.role === "advisor").length },
-    { name: "Admins", value: mockUsers.filter((u) => u.role === "admin").length }
+    { name: "Applicants", value: dashboard?.usersByRole?.applicant || 0 },
+    { name: "Advisors", value: dashboard?.usersByRole?.advisor || 0 },
+    { name: "Admins", value: dashboard?.usersByRole?.admin || 0 }
   ];
   if (loading) {
     return <div className="space-y-6">
@@ -109,7 +122,7 @@ export function AdminDashboard() {
               <span className="text-xs text-muted-foreground">Avg Apps/User</span>
             </div>
             <p className="text-2xl">
-              {(totalApps / mockUsers.filter((u) => u.role === "applicant").length).toFixed(1)}
+              {applicantCount > 0 ? (totalApps / applicantCount).toFixed(1) : "0.0"}
             </p>
           </CardContent>
         </Card>

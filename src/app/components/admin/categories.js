@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { mockCategories } from "../../lib/mock-data";
+import { useEffect, useState } from "react";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -25,12 +25,27 @@ import {
 import { Plus, Edit, Trash2, Tags, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 export function CategoriesManagement() {
-  const [categories] = useState(mockCategories);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [nameError, setNameError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api.categories.list().then((payload) => {
+      if (active) setCategories(payload.data);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load categories.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const openCreate = () => {
     setEditingId(null);
     setName("");
@@ -45,7 +60,7 @@ export function CategoriesManagement() {
     setNameError("");
     setDialogOpen(true);
   };
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       setNameError("Name is required.");
       return;
@@ -57,8 +72,29 @@ export function CategoriesManagement() {
       setNameError("A category with this name already exists.");
       return;
     }
-    toast.success(editingId ? "Category updated!" : "Category created!");
-    setDialogOpen(false);
+    try {
+      if (editingId) {
+        const updated = await api.categories.update(editingId, { name, description });
+        setCategories((current) => current.map((cat) => cat.id === updated.id ? updated : cat));
+        toast.success("Category updated!");
+      } else {
+        const created = await api.categories.create({ name, description });
+        setCategories((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
+        toast.success("Category created!");
+      }
+      setDialogOpen(false);
+    } catch (error) {
+      setNameError(error.message || "Could not save category.");
+    }
+  };
+  const handleDelete = async (cat) => {
+    try {
+      await api.categories.remove(cat.id);
+      setCategories((current) => current.filter((item) => item.id !== cat.id));
+      toast.success("Category deleted");
+    } catch (error) {
+      toast.error(error.message || "Could not delete category.");
+    }
   };
   return <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -71,7 +107,7 @@ export function CategoriesManagement() {
         </Button>
       </div>
 
-      {categories.length === 0 ? <div className="text-center py-16 border rounded-xl">
+      {loading ? <div className="text-center py-16 border rounded-xl text-sm text-muted-foreground">Loading categories...</div> : categories.length === 0 ? <div className="text-center py-16 border rounded-xl">
           <Tags className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
           <h3>No categories yet</h3>
           <p className="text-sm text-muted-foreground">Create your first category to get started.</p>
@@ -135,7 +171,7 @@ export function CategoriesManagement() {
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                                 <AlertDialogAction
-    onClick={() => toast.success("Category deleted")}
+    onClick={() => handleDelete(cat)}
     className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
   >
                                   Delete

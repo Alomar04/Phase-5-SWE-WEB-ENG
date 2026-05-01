@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { mockTickets } from "../../lib/mock-data";
+import { useEffect, useState } from "react";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -18,17 +18,57 @@ const priorityColors = {
   High: "bg-red-100 text-red-700"
 };
 export function SupportInbox() {
+  const [tickets, setTickets] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [response, setResponse] = useState("");
   const [statusUpdate, setStatusUpdate] = useState("");
-  const handleRespond = () => {
-    if (!response.trim()) return;
-    toast.success("Response sent!");
-    setResponse("");
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api.tickets.list().then((payload) => {
+      if (active) setTickets(payload.data);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load support tickets.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const upsertTicket = (ticket) => {
+    setTickets((current) => current.map((item) => item.id === ticket.id ? ticket : item));
+    setSelectedTicket(ticket);
   };
-  const handleStatusUpdate = (newStatus) => {
-    setStatusUpdate(newStatus);
-    toast.success(`Ticket status updated to ${newStatus}`);
+  const handleRespond = async () => {
+    if (!response.trim()) return;
+    try {
+      const item = await api.tickets.addResponse(selectedTicket.id, {
+        text: response,
+        ...(statusUpdate ? { status: statusUpdate } : {})
+      });
+      const updated = {
+        ...selectedTicket,
+        responses: [...selectedTicket.responses, item],
+        status: statusUpdate || selectedTicket.status
+      };
+      upsertTicket(updated);
+      toast.success("Response sent!");
+      setResponse("");
+    } catch (error) {
+      toast.error(error.message || "Could not send response.");
+    }
+  };
+  const handleStatusUpdate = async (newStatus) => {
+    try {
+      const updated = await api.tickets.updateStatus(selectedTicket.id, newStatus);
+      setStatusUpdate(newStatus);
+      upsertTicket(updated);
+      toast.success(`Ticket status updated to ${newStatus}`);
+    } catch (error) {
+      toast.error(error.message || "Could not update ticket status.");
+    }
   };
   if (selectedTicket) {
     return <div className="space-y-6">
@@ -111,15 +151,15 @@ export function SupportInbox() {
   return <div className="space-y-6">
       <div>
         <h1>Support Inbox</h1>
-        <p className="text-sm text-muted-foreground">{mockTickets.length} tickets</p>
+        <p className="text-sm text-muted-foreground">{tickets.length} tickets</p>
       </div>
 
-      {mockTickets.length === 0 ? <div className="text-center py-16 border rounded-xl">
+      {loading ? <div className="text-center py-16 border rounded-xl text-sm text-muted-foreground">Loading support tickets...</div> : tickets.length === 0 ? <div className="text-center py-16 border rounded-xl">
           <Headphones className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
           <h3>No support tickets</h3>
           <p className="text-sm text-muted-foreground">All caught up!</p>
         </div> : <div className="space-y-3">
-          {mockTickets.map((ticket) => <div
+          {tickets.map((ticket) => <div
     key={ticket.id}
     onClick={() => setSelectedTicket(ticket)}
     className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border rounded-xl hover:bg-muted/30 cursor-pointer transition-colors"

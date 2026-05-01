@@ -1,12 +1,13 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "../../lib/auth-context";
-import { mockApplications } from "../../lib/mock-data";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Badge } from "../ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Plus, Search, FileText, ArrowUpDown, Archive } from "lucide-react";
+import { toast } from "sonner";
 const statusColors = {
   Draft: "bg-gray-100 text-gray-700",
   Applied: "bg-blue-100 text-blue-700",
@@ -22,23 +23,28 @@ export function ApplicationsList({ archived = false }) {
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortBy, setSortBy] = useState("deadline");
-  const apps = useMemo(() => {
-    let filtered = mockApplications.filter(
-      (a) => a.applicantId === currentUser?.id && a.archived === archived
-    );
-    if (search) {
-      const q = search.toLowerCase();
-      filtered = filtered.filter(
-        (a) => a.title.toLowerCase().includes(q) || a.organization.toLowerCase().includes(q)
-      );
-    }
-    if (typeFilter !== "all") filtered = filtered.filter((a) => a.type === typeFilter);
-    if (statusFilter !== "all") filtered = filtered.filter((a) => a.status === statusFilter);
-    filtered.sort(
-      (a, b) => sortBy === "deadline" ? new Date(a.deadline).getTime() - new Date(b.deadline).getTime() : new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    );
-    return filtered;
-  }, [currentUser, search, typeFilter, statusFilter, sortBy, archived]);
+  const [apps, setApps] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api.applications.list({
+      archived,
+      search,
+      type: typeFilter,
+      status: statusFilter,
+      sortBy
+    }).then((payload) => {
+      if (active) setApps(payload.data);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load applications.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id, search, typeFilter, statusFilter, sortBy, archived]);
   return <div className="space-y-6">
       {
     /* Header */
@@ -107,7 +113,9 @@ export function ApplicationsList({ archived = false }) {
       {
     /* List */
   }
-      {apps.length === 0 ? <div className="text-center py-16 border rounded-xl">
+      {loading ? <div className="text-center py-16 border rounded-xl">
+          <p className="text-sm text-muted-foreground">Loading applications...</p>
+        </div> : apps.length === 0 ? <div className="text-center py-16 border rounded-xl">
           <FileText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
           <h3 className="mb-1">{search || typeFilter !== "all" || statusFilter !== "all" ? "No results found" : archived ? "No archived applications" : "No applications yet"}</h3>
           <p className="text-sm text-muted-foreground mb-4">

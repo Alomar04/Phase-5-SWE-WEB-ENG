@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { mockIssues } from "../../lib/mock-data";
+import { useEffect, useState } from "react";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -11,7 +11,7 @@ const statusColors = {
   New: "bg-blue-100 text-blue-700",
   Investigating: "bg-amber-100 text-amber-700",
   Resolved: "bg-green-100 text-green-700",
-  Dismissed: "bg-gray-100 text-gray-700"
+  Closed: "bg-gray-100 text-gray-700"
 };
 const priorityColors = {
   Low: "bg-gray-100 text-gray-700",
@@ -20,12 +20,47 @@ const priorityColors = {
   Critical: "bg-red-100 text-red-700"
 };
 export function ReportedIssues() {
+  const [issues, setIssues] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
   const [newNote, setNewNote] = useState("");
-  const handleAddNote = () => {
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api.issues.list().then((payload) => {
+      if (active) setIssues(payload.data);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load reported issues.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const upsertIssue = (issue) => {
+    setIssues((current) => current.map((item) => item.id === issue.id ? issue : item));
+    setSelected(issue);
+  };
+  const handleAddNote = async () => {
     if (!newNote.trim()) return;
-    toast.success("Internal note added");
-    setNewNote("");
+    try {
+      const updated = await api.issues.update(selected.id, { internalNote: newNote });
+      upsertIssue(updated);
+      toast.success("Internal note added");
+      setNewNote("");
+    } catch (error) {
+      toast.error(error.message || "Could not add internal note.");
+    }
+  };
+  const handleStatusUpdate = async (status) => {
+    try {
+      const updated = await api.issues.update(selected.id, { status });
+      upsertIssue(updated);
+      toast.success(`Status updated to ${status}`);
+    } catch (error) {
+      toast.error(error.message || "Could not update issue.");
+    }
   };
   if (selected) {
     return <div className="space-y-6">
@@ -46,7 +81,7 @@ export function ReportedIssues() {
           </div>
           <Select
       value={selected.status}
-      onValueChange={(v) => toast.success(`Status updated to ${v}`)}
+      onValueChange={handleStatusUpdate}
     >
             <SelectTrigger className="w-40">
               <SelectValue />
@@ -55,7 +90,7 @@ export function ReportedIssues() {
               <SelectItem value="New">New</SelectItem>
               <SelectItem value="Investigating">Investigating</SelectItem>
               <SelectItem value="Resolved">Resolved</SelectItem>
-              <SelectItem value="Dismissed">Dismissed</SelectItem>
+              <SelectItem value="Closed">Closed</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -117,15 +152,15 @@ export function ReportedIssues() {
   return <div className="space-y-6">
       <div>
         <h1>Reported Issues</h1>
-        <p className="text-sm text-muted-foreground">{mockIssues.length} issues</p>
+        <p className="text-sm text-muted-foreground">{issues.length} issues</p>
       </div>
 
-      {mockIssues.length === 0 ? <div className="text-center py-16 border rounded-xl">
+      {loading ? <div className="text-center py-16 border rounded-xl text-sm text-muted-foreground">Loading reported issues...</div> : issues.length === 0 ? <div className="text-center py-16 border rounded-xl">
           <AlertTriangle className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
           <h3>No reported issues</h3>
           <p className="text-sm text-muted-foreground">Everything looks good!</p>
         </div> : <div className="space-y-3">
-          {mockIssues.map((issue) => <div
+          {issues.map((issue) => <div
     key={issue.id}
     onClick={() => setSelected(issue)}
     className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border rounded-xl hover:bg-muted/30 cursor-pointer transition-colors"

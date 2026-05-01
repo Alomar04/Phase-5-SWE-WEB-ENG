@@ -1,12 +1,13 @@
 import { useNavigate } from "react-router";
 import { useAuth } from "../../lib/auth-context";
-import { mockApplications } from "../../lib/mock-data";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Skeleton } from "../ui/skeleton";
 import { Plus, Clock, FileText, Send, MessageSquare, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
 const statusConfig = {
   Draft: { color: "bg-gray-100 text-gray-700", icon: FileText },
   Applied: { color: "bg-blue-100 text-blue-700", icon: Send },
@@ -18,11 +19,21 @@ export function ApplicantDashboard() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [apps, setApps] = useState([]);
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(t);
-  }, []);
-  const apps = mockApplications.filter((a) => a.applicantId === currentUser?.id && !a.archived);
+    let active = true;
+    setLoading(true);
+    api.applications.list({ archived: false, sortBy: "deadline" }).then((payload) => {
+      if (active) setApps(payload.data);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load applications.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id]);
   const statusCounts = Object.entries(statusConfig).map(([status, config]) => ({
     status,
     count: apps.filter((a) => a.status === status).length,

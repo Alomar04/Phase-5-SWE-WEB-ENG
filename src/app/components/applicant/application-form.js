@@ -1,7 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useAuth } from "../../lib/auth-context";
-import { mockApplications } from "../../lib/mock-data";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -12,15 +11,35 @@ import { toast } from "sonner";
 export function ApplicationForm() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { currentUser } = useAuth();
   const isEditing = !!id && id !== "new";
-  const existing = isEditing ? mockApplications.find((a) => a.id === id) : null;
-  const [title, setTitle] = useState(existing?.title || "");
-  const [organization, setOrganization] = useState(existing?.organization || "");
-  const [type, setType] = useState(existing?.type || "Job");
-  const [status, setStatus] = useState(existing?.status || "Draft");
-  const [deadline, setDeadline] = useState(existing?.deadline?.slice(0, 16) || "");
+  const [loading, setLoading] = useState(isEditing);
+  const [submitting, setSubmitting] = useState(false);
+  const [title, setTitle] = useState("");
+  const [organization, setOrganization] = useState("");
+  const [type, setType] = useState("Job");
+  const [status, setStatus] = useState("Draft");
+  const [deadline, setDeadline] = useState("");
   const [errors, setErrors] = useState({});
+  useEffect(() => {
+    if (!isEditing) return;
+    let active = true;
+    setLoading(true);
+    api.applications.get(id).then((application) => {
+      if (!active) return;
+      setTitle(application.title || "");
+      setOrganization(application.organization || "");
+      setType(application.type || "Job");
+      setStatus(application.status || "Draft");
+      setDeadline(application.deadline?.slice(0, 16) || "");
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load application.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id, isEditing]);
   const validate = () => {
     const errs = {};
     if (!title.trim()) errs.title = "Title is required.";
@@ -30,12 +49,35 @@ export function ApplicationForm() {
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) return;
-    toast.success(isEditing ? "Application updated!" : "Application added!");
-    navigate("/applicant/applications");
+    setSubmitting(true);
+    try {
+      const payload = {
+        title,
+        organization,
+        type,
+        status,
+        deadline
+      };
+      if (isEditing) {
+        await api.applications.update(id, payload);
+        toast.success("Application updated!");
+      } else {
+        await api.applications.create(payload);
+        toast.success("Application added!");
+      }
+      navigate("/applicant/applications");
+    } catch (error) {
+      toast.error(error.message || "Could not save application.");
+    } finally {
+      setSubmitting(false);
+    }
   };
+  if (loading) {
+    return <div className="max-w-2xl mx-auto py-16 text-center text-sm text-muted-foreground">Loading application...</div>;
+  }
   return <div className="max-w-2xl mx-auto space-y-6">
       <Button variant="ghost" onClick={() => navigate(-1)} className="gap-2 -ml-2">
         <ArrowLeft className="w-4 h-4" />
@@ -120,9 +162,9 @@ export function ApplicationForm() {
             </div>
 
             <div className="flex gap-3 pt-4">
-              <Button type="submit" className="gap-2">
+              <Button type="submit" className="gap-2" disabled={submitting}>
                 <Save className="w-4 h-4" />
-                {isEditing ? "Save Changes" : "Add Application"}
+                {submitting ? "Saving..." : isEditing ? "Save Changes" : "Add Application"}
               </Button>
               <Button type="button" variant="outline" onClick={() => navigate(-1)}>
                 Cancel

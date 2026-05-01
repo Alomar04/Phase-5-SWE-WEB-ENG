@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { mockApplications } from "../../lib/mock-data";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -57,10 +57,30 @@ const flagColors = {
 export function ApplicationDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const app = mockApplications.find((a) => a.id === id);
-  const [status, setStatus] = useState(app?.status || "Draft");
+  const [app, setApp] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState("Draft");
   const [newNote, setNewNote] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api.applications.get(id).then((application) => {
+      if (!active) return;
+      setApp(application);
+      setStatus(application.status || "Draft");
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load application.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  if (loading) {
+    return <div className="text-center py-16 text-sm text-muted-foreground">Loading application...</div>;
+  }
   if (!app) {
     return <div className="text-center py-16">
         <AlertCircle className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
@@ -70,15 +90,33 @@ export function ApplicationDetail() {
         </Button>
       </div>;
   }
-  const handleStatusChange = (newStatus) => {
+  const handleStatusChange = async (newStatus) => {
+    const previousStatus = status;
     setStatus(newStatus);
-    toast.success(`Status updated to ${newStatus}`);
+    try {
+      const updated = await api.applications.updateStatus(app.id, newStatus);
+      setApp(updated);
+      setStatus(updated.status);
+      toast.success(`Status updated to ${newStatus}`);
+    } catch (error) {
+      setStatus(previousStatus);
+      toast.error(error.message || "Could not update status.");
+    }
   };
-  const handleAddNote = () => {
+  const handleAddNote = async () => {
     if (!newNote.trim()) return;
-    toast.success("Note added!");
-    setNewNote("");
-    setFollowUpDate("");
+    try {
+      const note = await api.applications.addNote(app.id, {
+        text: newNote,
+        ...(followUpDate ? { followUpDate } : {})
+      });
+      setApp({ ...app, notes: [...app.notes, note] });
+      toast.success("Note added!");
+      setNewNote("");
+      setFollowUpDate("");
+    } catch (error) {
+      toast.error(error.message || "Could not add note.");
+    }
   };
   return <div className="space-y-6">
       <Button variant="ghost" onClick={() => navigate(-1)} className="gap-2 -ml-2">
@@ -100,7 +138,7 @@ export function ApplicationDetail() {
           <p className="text-muted-foreground">{app.organization}</p>
           <div className="flex items-center gap-2 mt-2 flex-wrap">
             <Badge variant="outline">{app.type}</Badge>
-            <Badge className={statusColors[app.status]}>{app.status}</Badge>
+            <Badge className={statusColors[status]}>{status}</Badge>
             {app.flags.map((f) => <Badge key={f.id} className={`gap-1 ${flagColors[f.type]}`}>
                 <Flag className="w-3 h-3" /> {f.type}
               </Badge>)}
@@ -125,15 +163,28 @@ export function ApplicationDetail() {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => {
-    toast.success("Application archived");
-    navigate("/applicant/applications");
+                  <AlertDialogAction onClick={async () => {
+    try {
+      await api.applications.archive(app.id, true);
+      toast.success("Application archived");
+      navigate("/applicant/applications");
+    } catch (error) {
+      toast.error(error.message || "Could not archive application.");
+    }
   }}>
                     Archive
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
-            </AlertDialog> : <Button variant="outline" size="sm" onClick={() => toast.success("Application restored")} className="gap-1">
+            </AlertDialog> : <Button variant="outline" size="sm" onClick={async () => {
+    try {
+      const restored = await api.applications.archive(app.id, false);
+      setApp(restored);
+      toast.success("Application restored");
+    } catch (error) {
+      toast.error(error.message || "Could not restore application.");
+    }
+  }} className="gap-1">
               <RotateCcw className="w-4 h-4" /> Restore
             </Button>}
           <AlertDialog>
@@ -151,9 +202,14 @@ export function ApplicationDetail() {
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => {
-    toast.success("Application deleted");
-    navigate("/applicant/applications");
+                <AlertDialogAction onClick={async () => {
+    try {
+      await api.applications.remove(app.id);
+      toast.success("Application deleted");
+      navigate("/applicant/applications");
+    } catch (error) {
+      toast.error(error.message || "Could not delete application.");
+    }
   }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                   Delete
                 </AlertDialogAction>
@@ -286,7 +342,15 @@ export function ApplicationDetail() {
     { label: "1 hour before deadline", key: "oneHour" }
   ].map((r) => <div key={r.key} className="flex items-center justify-between">
                   <Label htmlFor={r.key}>{r.label}</Label>
-                  <Switch id={r.key} checked={app.reminders[r.key]} onCheckedChange={() => toast.success("Reminder updated")} />
+                  <Switch id={r.key} checked={app.reminders[r.key]} onCheckedChange={async (checked) => {
+    try {
+      const updated = await api.applications.updateReminders(app.id, { [r.key]: checked });
+      setApp(updated);
+      toast.success("Reminder updated");
+    } catch (error) {
+      toast.error(error.message || "Could not update reminder.");
+    }
+  }} />
                 </div>)}
             </CardContent>
           </Card>

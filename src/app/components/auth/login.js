@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router";
 import { useAuth } from "../../lib/auth-context";
-import { mockUsers } from "../../lib/mock-data";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -13,7 +12,7 @@ export function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     if (!email) {
@@ -29,12 +28,11 @@ export function Login() {
       return;
     }
     setLoading(true);
-    setTimeout(() => {
-      const result = login(email, password);
+    try {
+      const result = await login(email, password);
       setLoading(false);
       if (result.success) {
-        const user = mockUsers.find((u) => u.email === email);
-        const role = user?.role || "applicant";
+        const role = result.user?.role || "applicant";
         const roleRoutes = {
           applicant: "/applicant",
           advisor: "/advisor",
@@ -44,7 +42,10 @@ export function Login() {
       } else {
         setError(result.error || "Login failed.");
       }
-    }, 500);
+    } catch {
+      setLoading(false);
+      setError("Could not reach the authentication server.");
+    }
   };
   return <div className="min-h-screen bg-background flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
@@ -108,7 +109,7 @@ export function Login() {
             <li>Advisor: emily.torres@university.edu</li>
             <li>Admin: admin@appliflow.com</li>
           </ul>
-          <p className="text-xs mt-1">(any password works)</p>
+          <p className="text-xs mt-1">Password: Password123!</p>
         </div>
       </div>
     </div>;

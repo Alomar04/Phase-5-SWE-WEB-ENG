@@ -1,20 +1,14 @@
 import { useNavigate } from "react-router";
 import { Button } from "../ui/button";
-import { useAuth } from "../../lib/auth-context";
 import { FileText, Clock, Users, Shield, ArrowRight } from "lucide-react";
 export function Landing() {
   const navigate = useNavigate();
-  const { switchRole } = useAuth();
   const features = [
     { icon: FileText, title: "Track Everything", description: "Organize all your job, internship, and program applications in one place." },
     { icon: Clock, title: "Never Miss a Deadline", description: "Set reminders and get notified before important due dates." },
     { icon: Users, title: "Advisor Support", description: "Get guidance from career advisors who can review and flag your applications." },
     { icon: Shield, title: "Stay Organized", description: "Archive, filter, and search through your application history effortlessly." }
   ];
-  const demoLogin = (role) => {
-    switchRole(role);
-    navigate(role === "applicant" ? "/applicant" : role === "advisor" ? "/advisor" : "/admin");
-  };
   return <div className="min-h-screen bg-background">
       {
     /* Nav */
@@ -84,18 +78,19 @@ export function Landing() {
           <h3 className="mb-2">Quick Demo Access</h3>
           <p className="text-sm text-muted-foreground mb-6">Try AppliFlow instantly with a demo account</p>
           <div className="flex flex-col gap-2">
-            <Button variant="outline" onClick={() => demoLogin("applicant")} className="justify-between">
+            <Button variant="outline" onClick={() => navigate("/login")} className="justify-between">
               <span>Applicant Demo</span>
               <span className="text-xs text-muted-foreground">sarah.chen@email.com</span>
             </Button>
-            <Button variant="outline" onClick={() => demoLogin("advisor")} className="justify-between">
+            <Button variant="outline" onClick={() => navigate("/login")} className="justify-between">
               <span>Advisor Demo</span>
               <span className="text-xs text-muted-foreground">emily.torres@university.edu</span>
             </Button>
-            <Button variant="outline" onClick={() => demoLogin("admin")} className="justify-between">
+            <Button variant="outline" onClick={() => navigate("/login")} className="justify-between">
               <span>Admin Demo</span>
               <span className="text-xs text-muted-foreground">admin@appliflow.com</span>
             </Button>
+            <p className="text-xs text-muted-foreground mt-2">Password: Password123!</p>
           </div>
         </div>
       </section>

@@ -1,9 +1,11 @@
 import { useNavigate, useParams } from "react-router";
-import { mockUsers, mockApplications } from "../../lib/mock-data";
+import { useEffect, useState } from "react";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Badge } from "../ui/badge";
 import { ArrowLeft, FileText, Mail, Calendar, ShieldAlert } from "lucide-react";
+import { toast } from "sonner";
 const statusColors = {
   Draft: "bg-gray-100 text-gray-700",
   Applied: "bg-blue-100 text-blue-700",
@@ -14,9 +16,32 @@ const statusColors = {
 export function ApplicantProfile() {
   const { userId } = useParams();
   const navigate = useNavigate();
-  const user = mockUsers.find((u) => u.id === userId);
-  const permittedIds = ["u1", "u2"];
-  if (!user || !permittedIds.includes(user.id)) {
+  const [user, setUser] = useState(null);
+  const [apps, setApps] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    Promise.all([
+      api.users.get(userId),
+      api.applications.list({ applicantId: userId, archived: false })
+    ]).then(([userPayload, appsPayload]) => {
+      if (!active) return;
+      setUser(userPayload);
+      setApps(appsPayload.data);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load applicant profile.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+  if (loading) {
+    return <div className="text-center py-16 text-sm text-muted-foreground">Loading applicant profile...</div>;
+  }
+  if (!user) {
     return <div className="text-center py-16">
         <ShieldAlert className="w-12 h-12 mx-auto text-destructive mb-4" />
         <h2>Access Denied</h2>
@@ -24,7 +49,6 @@ export function ApplicantProfile() {
         <Button variant="outline" className="mt-4" onClick={() => navigate("/advisor")}>Back to Applicants</Button>
       </div>;
   }
-  const apps = mockApplications.filter((a) => a.applicantId === userId && !a.archived);
   const statusCounts = ["Draft", "Applied", "Interview", "Accepted", "Rejected"].map(
     (s) => ({ status: s, count: apps.filter((a) => a.status === s).length })
   );

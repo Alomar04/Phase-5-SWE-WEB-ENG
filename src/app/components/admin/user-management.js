@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { mockUsers, mockApplications } from "../../lib/mock-data";
+import { useEffect, useState } from "react";
+import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Badge } from "../ui/badge";
@@ -25,13 +25,54 @@ const roleColors = {
 export function UserManagement() {
   const [search, setSearch] = useState("");
   const [selectedUser, setSelectedUser] = useState(null);
-  const filtered = search ? mockUsers.filter(
+  const [users, setUsers] = useState([]);
+  const [applications, setApplications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    Promise.all([
+      api.users.list(),
+      api.applications.list()
+    ]).then(([usersPayload, appsPayload]) => {
+      if (!active) return;
+      setUsers(usersPayload.data);
+      setApplications(appsPayload.data);
+    }).catch((error) => {
+      if (active) toast.error(error.message || "Could not load users.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const filtered = search ? users.filter(
     (u) => u.name.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase())
-  ) : mockUsers;
+  ) : users;
+  const handleResetPassword = async (user) => {
+    try {
+      await api.users.resetPassword(user.id);
+      toast.success(`Password reset request recorded for ${user.email}`);
+    } catch (error) {
+      toast.error(error.message || "Could not reset password.");
+    }
+  };
+  const handleDeleteUser = async (user) => {
+    try {
+      await api.users.remove(user.id);
+      setUsers((current) => current.filter((item) => item.id !== user.id));
+      setApplications((current) => current.filter((app) => app.applicantId !== user.id));
+      if (selectedUser?.id === user.id) setSelectedUser(null);
+      toast.success(`User ${user.name} deleted`);
+    } catch (error) {
+      toast.error(error.message || "Could not delete user.");
+    }
+  };
   return <div className="space-y-6">
       <div>
         <h1>User Management</h1>
-        <p className="text-sm text-muted-foreground">{mockUsers.length} registered users</p>
+        <p className="text-sm text-muted-foreground">{users.length} registered users</p>
       </div>
 
       <div className="relative max-w-md">
@@ -42,7 +83,7 @@ export function UserManagement() {
       {
     /* Users Table */
   }
-      <div className="border rounded-xl overflow-hidden">
+      {loading ? <div className="text-center py-16 border rounded-xl text-sm text-muted-foreground">Loading users...</div> : <div className="border rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
@@ -72,7 +113,7 @@ export function UserManagement() {
     variant="ghost"
     size="icon"
     title="Reset Password"
-    onClick={() => toast.success(`Password reset email sent to ${user.email}`)}
+    onClick={() => handleResetPassword(user)}
   >
                         <KeyRound className="w-4 h-4" />
                       </Button>
@@ -92,7 +133,7 @@ export function UserManagement() {
                           <AlertDialogFooter>
                             <AlertDialogCancel>Cancel</AlertDialogCancel>
                             <AlertDialogAction
-    onClick={() => toast.success(`User ${user.name} deleted`)}
+    onClick={() => handleDeleteUser(user)}
     className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
   >
                               Delete User
@@ -106,7 +147,7 @@ export function UserManagement() {
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
 
       {
     /* User Profile Drawer */
@@ -141,11 +182,11 @@ export function UserManagement() {
                 </div>
                 <div className="flex items-center gap-2 text-sm">
                   <FileText className="w-4 h-4 text-muted-foreground" />
-                  {mockApplications.filter((a) => a.applicantId === selectedUser.id).length} applications
+                  {applications.filter((a) => a.applicantId === selectedUser.id).length} applications
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" className="gap-1" onClick={() => toast.success("Password reset sent")}>
+                <Button size="sm" variant="outline" className="gap-1" onClick={() => handleResetPassword(selectedUser)}>
                   <KeyRound className="w-4 h-4" /> Reset Password
                 </Button>
               </div>

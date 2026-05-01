@@ -20,7 +20,7 @@ export function SignUp() {
     { label: "Contains uppercase letter", valid: /[A-Z]/.test(password) },
     { label: "Contains a number", valid: /\d/.test(password) }
   ];
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     if (!name.trim()) {
@@ -44,8 +44,8 @@ export function SignUp() {
       return;
     }
     setLoading(true);
-    setTimeout(() => {
-      const result = signup(name, email, password);
+    try {
+      const result = await signup(name, email, password);
       setLoading(false);
       if (result.success) {
         setSuccess(true);
@@ -53,7 +53,10 @@ export function SignUp() {
       } else {
         setError(result.error || "Sign up failed.");
       }
-    }, 500);
+    } catch {
+      setLoading(false);
+      setError("Could not reach the authentication server.");
+    }
   };
   if (success) {
     return <div className="min-h-screen bg-background flex items-center justify-center px-4">
