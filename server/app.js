@@ -2,8 +2,13 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import morgan from "morgan";
+import path from "path";
+import { fileURLToPath } from "url";
 import { errorHandler, notFound } from "./middleware/error-handler.js";
 import { apiRouter } from "./routes/index.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const clientBuildPath = path.resolve(__dirname, "../dist");
 
 export function createApp() {
   const app = express();
@@ -23,6 +28,14 @@ export function createApp() {
   }
 
   app.use("/api", apiRouter);
+
+  if (process.env.NODE_ENV === "production") {
+    app.use(express.static(clientBuildPath));
+    app.get(/^(?!\/api).*/, (_req, res) => {
+      res.sendFile(path.join(clientBuildPath, "index.html"));
+    });
+  }
+
   app.use(notFound);
   app.use(errorHandler);
 

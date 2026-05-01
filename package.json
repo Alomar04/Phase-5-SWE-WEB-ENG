@@ -8,6 +8,7 @@
     "dev": "vite",
     "dev:full": "concurrently \"npm run server:dev\" \"npm run dev\"",
     "seed": "node server/seed/seed.js",
+    "start": "node server/index.js",
     "server": "node server/index.js",
     "server:dev": "node server/index.js",
     "test:api": "node --test server/tests/*.test.js"
